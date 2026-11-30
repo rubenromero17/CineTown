@@ -5,13 +5,15 @@ import es.safareyes.cinetown.dto.DetallePeliculaDTO;
 import es.safareyes.cinetown.dto.GeneroDTO;
 import es.safareyes.cinetown.dto.ListadoPeliculasDTO;
 import es.safareyes.cinetown.dto.RecaudacionDTO;
+import es.safareyes.cinetown.exepciones.ConflictoException;
+import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
+import es.safareyes.cinetown.exepciones.ReglaNegocioException;
 import es.safareyes.cinetown.mapper.PeliculaMapper;
 import es.safareyes.cinetown.modelos.Genero;
 import es.safareyes.cinetown.modelos.Pelicula;
 import es.safareyes.cinetown.repositorios.ICompraRepository;
 import es.safareyes.cinetown.repositorios.IGeneroRepository;
 import es.safareyes.cinetown.repositorios.IPeliculaRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,7 +36,7 @@ public class PeliculaService {
     private final ICompraRepository compraRepository;
     private final PeliculaMapper peliculaMapper;
 
-    //Endpoint 1: Listar películas con filtros dinámicos
+    // Endpoint 1: Listar películas con filtros dinámicos
     public Page<ListadoPeliculasDTO> listar(
             Long idGenero,
             String clasificacion,
@@ -48,21 +50,29 @@ public class PeliculaService {
                 .and(PeliculaSpecification.conTitulo(titulo))
                 .and(PeliculaSpecification.estaPublicada(publicada));
 
-        return peliculaRepository.findAll(spec, pageable)
-                .map(peliculaMapper::toListadoDto);
+        Page<Pelicula> pagina = peliculaRepository.findAll(spec, pageable);
+        if (pagina.isEmpty()) {
+            throw new RecursoNoEncontradoException("No se encontraron películas con los criterios de búsqueda indicados");
+        }
+
+        return pagina.map(peliculaMapper::toListadoDto);
     }
 
     public DetallePeliculaDTO obtenerPorId(Integer id) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
-                .orElseThrow(() -> new EntityNotFoundException("Película no encontrada con id: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
         return peliculaMapper.toDetalleDto(pelicula);
     }
 
-    //Endpoint 3: Crear película
+    // Endpoint 3: Crear película
     @Transactional
     public DetallePeliculaDTO crear(DetallePeliculaDTO dto) {
         if (peliculaRepository.existsByTituloIgnoreCase(dto.getTitulo().trim())) {
-            throw new IllegalStateException("Ya existe una película con el título: " + dto.getTitulo());
+            throw new ConflictoException("Ya existe una película con el título: " + dto.getTitulo());
+        }
+
+        if (dto.getGeneros() == null || dto.getGeneros().isEmpty()) {
+            throw new ReglaNegocioException("La película debe tener al menos un género asociado");
         }
 
         Set<Integer> idsGeneros = dto.getGeneros().stream()
@@ -71,7 +81,7 @@ public class PeliculaService {
 
         List<Genero> generosEncontrados = generoRepository.findAllById(idsGeneros);
         if (generosEncontrados.size() != idsGeneros.size()) {
-            throw new EntityNotFoundException("Uno o más géneros indicados no existen");
+            throw new RecursoNoEncontradoException("Uno o más géneros indicados no existen");
         }
 
         Pelicula pelicula = peliculaMapper.toEntity(dto);
@@ -83,14 +93,18 @@ public class PeliculaService {
         return peliculaMapper.toDetalleDto(guardada);
     }
 
-    //Endpoint 4: Modificar película
+    // Endpoint 4: Modificar película
     @Transactional
     public DetallePeliculaDTO modificar(Integer id, DetallePeliculaDTO dto) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
-                .orElseThrow(() -> new EntityNotFoundException("Película no encontrada con id: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
 
         if (peliculaRepository.existsByTituloIgnoreCaseAndIdNot(dto.getTitulo().trim(), id)) {
-            throw new IllegalStateException("Ya existe otra película con el título: " + dto.getTitulo());
+            throw new ConflictoException("Ya existe otra película con el título: " + dto.getTitulo());
+        }
+
+        if (dto.getGeneros() == null || dto.getGeneros().isEmpty()) {
+            throw new ReglaNegocioException("La película debe tener al menos un género asociado");
         }
 
         Set<Integer> idsGeneros = dto.getGeneros().stream()
@@ -99,8 +113,9 @@ public class PeliculaService {
 
         List<Genero> generosEncontrados = generoRepository.findAllById(idsGeneros);
         if (generosEncontrados.size() != idsGeneros.size()) {
-            throw new EntityNotFoundException("Los generos indicados no existen");
+            throw new RecursoNoEncontradoException("Uno o más géneros indicados no existen");
         }
+
         pelicula.setTitulo(dto.getTitulo().trim());
         pelicula.setSinopsis(dto.getSinopsis());
         pelicula.setDuracion(dto.getDuracion());
@@ -113,11 +128,11 @@ public class PeliculaService {
         return peliculaMapper.toDetalleDto(actualizada);
     }
 
-    //Endpoint 5: Cambiar estado de publicación de la película
+    // Endpoint 5: Cambiar estado de publicación de la película
     @Transactional
     public DetallePeliculaDTO cambiarEstadoCartelera(Integer id, Boolean publicada) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
-                .orElseThrow(() -> new EntityNotFoundException("Película no encontrada con id: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
 
         boolean nuevoEstado = (publicada != null) ? publicada : !Boolean.TRUE.equals(pelicula.getPublicada());
         pelicula.setPublicada(nuevoEstado);
@@ -126,10 +141,9 @@ public class PeliculaService {
         return peliculaMapper.toDetalleDto(actualizada);
     }
 
-    //Endpoint 6: Entradas vendidas y recaudación total de una película
     public RecaudacionDTO obtenerRecaudacion(Integer id) {
         Pelicula pelicula = peliculaRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Película no encontrada con id: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
         return compraRepository.obtenerRecaudacionPelicula(id)
                 .map(rec -> {
                     if (rec.getRecaudacionTotal() != null) {

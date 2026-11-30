@@ -1,6 +1,8 @@
 package es.safareyes.cinetown.servicios;
 
 import es.safareyes.cinetown.dto.OcupacionSesionDTO;
+import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
+import es.safareyes.cinetown.exepciones.ReglaNegocioException;
 import es.safareyes.cinetown.modelos.Sesion;
 import es.safareyes.cinetown.repositorios.ISesionRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +21,14 @@ public class InformeService {
     private final ISesionRepository sesionRepository;
 
     public List<OcupacionSesionDTO> obtenerOcupacionPorFecha(LocalDate fecha) {
+        if (fecha == null) {
+            throw new ReglaNegocioException("La fecha es obligatoria para consultar la ocupación");
+        }
+
         List<Sesion> sesiones = sesionRepository.findByDiaOrderByHoraSesionAsc(fecha.toString());
+        if (sesiones.isEmpty()) {
+            throw new RecursoNoEncontradoException("No hay sesiones programadas para la fecha " + fecha);
+        }
 
         return sesiones.stream()
                 .map(this::mapearOcupacion)

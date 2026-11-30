@@ -17,10 +17,10 @@ public class ListadoPeliculasDTO {
     private Integer id;
 
     private String titulo;
-    private String clasificacion_edad;
+    private String clasificacionEdad;
     private Boolean publicada;
 
-    private Set<Genero> generos;
+    private Set<GeneroDTO> generos;
 
 
 }

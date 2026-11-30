@@ -1,6 +1,7 @@
 package es.safareyes.cinetown.servicios;
 
 import es.safareyes.cinetown.dto.GeneroConTotalPeliculasDTO;
+import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
 import es.safareyes.cinetown.repositorios.IGeneroRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,10 @@ public class GeneroService {
     private final IGeneroRepository generoRepository;
 
     public List<GeneroConTotalPeliculasDTO> listarConTotalPeliculas() {
-        return generoRepository.findGeneroConTotalPeliculas();
+        List<GeneroConTotalPeliculasDTO> generos = generoRepository.findGeneroConTotalPeliculas();
+        if (generos.isEmpty()) {
+            throw new RecursoNoEncontradoException("No hay géneros registrados");
+        }
+        return generos;
     }
 }

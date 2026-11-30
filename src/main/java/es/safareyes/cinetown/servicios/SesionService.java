@@ -3,6 +3,9 @@ package es.safareyes.cinetown.servicios;
 import es.safareyes.cinetown.dto.CrearSesionDTO;
 import es.safareyes.cinetown.dto.SesionDTO;
 import es.safareyes.cinetown.dto.SesionTarifaAplicadaDTO;
+import es.safareyes.cinetown.exepciones.ConflictoException;
+import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
+import es.safareyes.cinetown.exepciones.ReglaNegocioException;
 import es.safareyes.cinetown.mapper.SesionMapper;
 import es.safareyes.cinetown.modelos.Pelicula;
 import es.safareyes.cinetown.modelos.Salas;
@@ -10,15 +13,13 @@ import es.safareyes.cinetown.modelos.Sesion;
 import es.safareyes.cinetown.repositorios.IPeliculaRepository;
 import es.safareyes.cinetown.repositorios.ISalasRepository;
 import es.safareyes.cinetown.repositorios.ISesionRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -57,7 +58,7 @@ public class SesionService {
         }
 
         if (sesiones.isEmpty()) {
-            throw new EntityNotFoundException(construirMensajeSinSesiones(dia, idPelicula, soloDisponibles));
+            throw new RecursoNoEncontradoException(construirMensajeSinSesiones(dia, idPelicula, soloDisponibles));
         }
 
         return sesionMapper.toDtoList(sesiones);
@@ -80,8 +81,7 @@ public class SesionService {
 
     public SesionTarifaAplicadaDTO obtenerPorId(Integer id) {
         Sesion sesion = sesionRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Sesión no encontrada con id: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Sesión no encontrada con id: " + id));
 
         SesionTarifaAplicadaDTO dto = sesionMapper.toTarifaAplicadaDto(sesion);
         LocalDate fecha = LocalDate.parse(sesion.getDia());
@@ -93,24 +93,29 @@ public class SesionService {
     @Transactional
     public SesionDTO programar(CrearSesionDTO dto) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(dto.getIdPelicula())
-                .orElseThrow(() -> new EntityNotFoundException("Película no encontrada con id: " + dto.getIdPelicula()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + dto.getIdPelicula()));
 
         if (!Boolean.TRUE.equals(pelicula.getPublicada())) {
-            throw new IllegalStateException("No se puede programar una sesión para una película que no está en cartelera");
+            throw new ReglaNegocioException("No se puede programar una sesión para una película que no está en cartelera");
+        }
+
+        LocalDateTime inicioSesion = LocalDateTime.of(dto.getDia(), dto.getHoraSesion());
+        if (!inicioSesion.isAfter(LocalDateTime.now())) {
+            throw new ReglaNegocioException("No se puede programar una sesión en una fecha u hora pasada");
         }
 
         Salas sala = salasRepository.findById(dto.getIdSala())
-                .orElseThrow(() -> new EntityNotFoundException("Sala no encontrada con id: " + dto.getIdSala()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Sala no encontrada con id: " + dto.getIdSala()));
 
         LocalTime finSesion = dto.getHoraSesion().plusMinutes((long) pelicula.getDuracion() + MINUTOS_LIMPIEZA);
         if (finSesion.isBefore(dto.getHoraSesion())) {
-            throw new IllegalStateException("La sesión y su tiempo de limpieza no pueden superar las 23:59 del mismo día");
+            throw new ReglaNegocioException("La sesión y su tiempo de limpieza no pueden superar las 23:59 del mismo día");
         }
 
         String diaStr = dto.getDia().toString();
 
         if (sesionRepository.existeSolapamiento(sala.getId(), diaStr, dto.getHoraSesion(), finSesion)) {
-            throw new IllegalStateException("La sala " + sala.getNumeroSala() + " ya tiene una sesión programada en ese horario");
+            throw new ConflictoException("La sala " + sala.getNumeroSala() + " ya tiene una sesión programada en ese horario");
         }
 
         double precioAplicado = calcularPrecioAplicado(dto.getPrecioBase(), dto.getDia(), dto.getHoraSesion());

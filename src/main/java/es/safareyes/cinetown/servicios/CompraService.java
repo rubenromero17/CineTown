@@ -2,6 +2,9 @@ package es.safareyes.cinetown.servicios;
 
 import es.safareyes.cinetown.dto.CompraDTO;
 import es.safareyes.cinetown.dto.CrearCompraDTO;
+import es.safareyes.cinetown.exepciones.ConflictoException;
+import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
+import es.safareyes.cinetown.exepciones.ReglaNegocioException;
 import es.safareyes.cinetown.mapper.CompraMapper;
 import es.safareyes.cinetown.modelos.Compra;
 import es.safareyes.cinetown.modelos.Sesion;
@@ -9,7 +12,6 @@ import es.safareyes.cinetown.modelos.Usuario;
 import es.safareyes.cinetown.repositorios.ICompraRepository;
 import es.safareyes.cinetown.repositorios.ISesionRepository;
 import es.safareyes.cinetown.repositorios.IUsuarioRepository;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,30 +39,47 @@ public class CompraService {
     private final CompraMapper compraMapper;
 
     public Page<CompraDTO> listarPaginado(String email, Pageable pageable) {
-        Page<Compra> pagina = (email != null && !email.isBlank())
+        boolean tieneEmail = email != null && !email.isBlank();
+        Page<Compra> pagina = tieneEmail
                 ? compraRepository.findByEmailIgnoreCase(email.trim(), pageable)
                 : compraRepository.findAll(pageable);
+
+        if (pagina.isEmpty()) {
+            String mensaje = tieneEmail
+                    ? "No se encontraron compras para el email: " + email.trim()
+                    : "No se encontraron compras registradas";
+            throw new RecursoNoEncontradoException(mensaje);
+        }
 
         return pagina.map(this::mapearConPrecioUnitario);
     }
 
     public CompraDTO obtenerPorCodigo(String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            throw new ReglaNegocioException("El código de compra no puede estar vacío");
+        }
         Compra compra = compraRepository.findByCodigoIgnoreCase(codigo.trim())
-                .orElseThrow(() -> new EntityNotFoundException("Compra no encontrada con código: " + codigo));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Compra no encontrada con código: " + codigo));
         return mapearConPrecioUnitario(compra);
     }
 
     @Transactional
     public CompraDTO comprar(CrearCompraDTO dto) {
         Sesion sesion = sesionRepository.findById(dto.getIdSesion())
-                .orElseThrow(() -> new EntityNotFoundException("Sesión no encontrada con id: " + dto.getIdSesion()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Sesión no encontrada con id: " + dto.getIdSesion()));
 
         if (!Boolean.TRUE.equals(sesion.getPelicula().getPublicada())) {
-            throw new IllegalStateException("No se pueden comprar entradas para una película que no está en cartelera");
+            throw new ReglaNegocioException("No se pueden comprar entradas para una película que no está en cartelera");
+        }
+
+        LocalDate fechaSesion = LocalDate.parse(sesion.getDia());
+        LocalDateTime inicioSesion = LocalDateTime.of(fechaSesion, sesion.getHoraSesion());
+        if (!inicioSesion.isAfter(LocalDateTime.now())) {
+            throw new ReglaNegocioException("No se pueden comprar entradas para una sesión que ya ha comenzado o finalizado");
         }
 
         if (sesion.getAsientosDisponibles() == null || sesion.getAsientosDisponibles() < dto.getCantidad()) {
-            throw new IllegalStateException("No hay suficientes asientos disponibles. Libres: " + sesion.getAsientosDisponibles());
+            throw new ReglaNegocioException("No hay suficientes asientos disponibles. Libres: " + sesion.getAsientosDisponibles());
         }
 
         Usuario usuario = null;
@@ -68,20 +87,19 @@ public class CompraService {
 
         if (dto.getIdUsuario() != null) {
             usuario = usuarioRepository.findById(dto.getIdUsuario())
-                    .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con id: " + dto.getIdUsuario()));
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado con id: " + dto.getIdUsuario()));
 
             if (Boolean.FALSE.equals(usuario.getActivo())) {
-                throw new IllegalStateException("El usuario está desactivado y no puede realizar compras");
+                throw new ReglaNegocioException("El usuario está desactivado y no puede realizar compras");
             }
 
             if (emailCompra == null) {
                 emailCompra = usuario.getEmail();
             }
         } else if (emailCompra == null) {
-            throw new IllegalArgumentException("El email es obligatorio cuando se realiza la compra sin usuario registrado");
+            throw new ReglaNegocioException("El email es obligatorio cuando se realiza la compra sin usuario registrado");
         }
 
-        LocalDate fechaSesion = LocalDate.parse(sesion.getDia());
         double precioUnitario = calcularPrecioAplicado(sesion.getPrecioBase(), fechaSesion, sesion.getHoraSesion());
         double total = Math.round((precioUnitario * dto.getCantidad()) * 100.0) / 100.0;
 
@@ -108,18 +126,22 @@ public class CompraService {
 
     @Transactional
     public CompraDTO cancelar(String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            throw new ReglaNegocioException("El código de compra no puede estar vacío");
+        }
+
         Compra compra = compraRepository.findByCodigoIgnoreCase(codigo.trim())
-                .orElseThrow(() -> new EntityNotFoundException("Compra no encontrada con código: " + codigo));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Compra no encontrada con código: " + codigo));
 
         if (!"comprada".equalsIgnoreCase(compra.getEstado())) {
-            throw new IllegalStateException("La compra con código " + compra.getCodigo() + " ya se encuentra cancelada");
+            throw new ConflictoException("La compra con código " + compra.getCodigo() + " ya se encuentra cancelada");
         }
 
         Sesion sesion = compra.getSesion();
         LocalDateTime inicioSesion = LocalDateTime.of(LocalDate.parse(sesion.getDia()), sesion.getHoraSesion());
 
         if (LocalDateTime.now().isAfter(inicioSesion.minusHours(horasAntelacionCancelacion))) {
-            throw new IllegalStateException("No se puede cancelar la compra con menos de "
+            throw new ReglaNegocioException("No se puede cancelar la compra con menos de "
                     + horasAntelacionCancelacion + " horas de antelación al inicio de la sesión");
         }
 
