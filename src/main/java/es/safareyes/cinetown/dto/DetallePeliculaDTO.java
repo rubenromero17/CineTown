@@ -42,6 +42,12 @@ public class DetallePeliculaDTO {
     @NotNull(message = "El estado de la publicación de la película no puede ser nulo")
     private Boolean publicada;
 
+    @Size(max = 255, message = "La ruta de la portada no puede exceder los 255 caracteres")
+    private String portada;
+
+    @Size(max = 255, message = "El enlace del tráiler no puede exceder los 255 caracteres")
+    private String trailer;
+
     @NotEmpty(message = "Toda película debe tener al menos un género")
     private Set<GeneroDTO> generos;
 }

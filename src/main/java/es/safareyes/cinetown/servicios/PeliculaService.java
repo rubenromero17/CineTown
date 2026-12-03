@@ -4,6 +4,7 @@ import es.safareyes.cinetown.FIltrosDinamicos.PeliculaSpecification;
 import es.safareyes.cinetown.dto.DetallePeliculaDTO;
 import es.safareyes.cinetown.dto.GeneroDTO;
 import es.safareyes.cinetown.dto.ListadoPeliculasDTO;
+import es.safareyes.cinetown.dto.PeliculaCarteleraDTO;
 import es.safareyes.cinetown.dto.RecaudacionDTO;
 import es.safareyes.cinetown.exepciones.ConflictoException;
 import es.safareyes.cinetown.exepciones.RecursoNoEncontradoException;
@@ -36,7 +37,6 @@ public class PeliculaService {
     private final ICompraRepository compraRepository;
     private final PeliculaMapper peliculaMapper;
 
-    // Endpoint 1: Listar películas con filtros dinámicos
     public Page<ListadoPeliculasDTO> listar(
             Long idGenero,
             String clasificacion,
@@ -58,13 +58,19 @@ public class PeliculaService {
         return pagina.map(peliculaMapper::toListadoDto);
     }
 
+    public List<PeliculaCarteleraDTO> obtenerCartelera() {
+        return peliculaRepository.findAllByOrderByTituloAsc()
+                .stream()
+                .map(peliculaMapper::toCarteleraDto)
+                .toList();
+    }
+
     public DetallePeliculaDTO obtenerPorId(Integer id) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
         return peliculaMapper.toDetalleDto(pelicula);
     }
 
-    // Endpoint 3: Crear película
     @Transactional
     public DetallePeliculaDTO crear(DetallePeliculaDTO dto) {
         if (peliculaRepository.existsByTituloIgnoreCase(dto.getTitulo().trim())) {
@@ -93,7 +99,6 @@ public class PeliculaService {
         return peliculaMapper.toDetalleDto(guardada);
     }
 
-    // Endpoint 4: Modificar película
     @Transactional
     public DetallePeliculaDTO modificar(Integer id, DetallePeliculaDTO dto) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
@@ -122,13 +127,14 @@ public class PeliculaService {
         pelicula.setAnio(dto.getAnio());
         pelicula.setClasificacionEdad(dto.getClasificacionEdad());
         pelicula.setPublicada(dto.getPublicada());
+        pelicula.setPortada(dto.getPortada());
+        pelicula.setTrailer(dto.getTrailer());
         pelicula.setGeneros(new HashSet<>(generosEncontrados));
 
         Pelicula actualizada = peliculaRepository.save(pelicula);
         return peliculaMapper.toDetalleDto(actualizada);
     }
 
-    // Endpoint 5: Cambiar estado de publicación de la película
     @Transactional
     public DetallePeliculaDTO cambiarEstadoCartelera(Integer id, Boolean publicada) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)

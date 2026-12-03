@@ -2,6 +2,7 @@ package es.safareyes.cinetown.controladores;
 
 import es.safareyes.cinetown.dto.DetallePeliculaDTO;
 import es.safareyes.cinetown.dto.ListadoPeliculasDTO;
+import es.safareyes.cinetown.dto.PeliculaCarteleraDTO;
 import es.safareyes.cinetown.dto.RecaudacionDTO;
 import es.safareyes.cinetown.servicios.PeliculaService;
 import jakarta.validation.Valid;
@@ -12,6 +13,8 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/peliculas")
@@ -63,5 +66,10 @@ public class PeliculaController {
     @GetMapping("/{id}/recaudacion")
     public ResponseEntity<RecaudacionDTO> obtenerRecaudacion(@PathVariable Integer id) {
         return ResponseEntity.ok(peliculaService.obtenerRecaudacion(id));
+    }
+
+    @GetMapping("/cartelera")
+    public List<PeliculaCarteleraDTO> obtenerCartelera() {
+        return peliculaService.obtenerCartelera();
     }
 }

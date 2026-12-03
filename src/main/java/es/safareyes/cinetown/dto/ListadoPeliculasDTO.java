@@ -1,6 +1,5 @@
 package es.safareyes.cinetown.dto;
 
-import es.safareyes.cinetown.modelos.Genero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,12 +14,10 @@ import java.util.Set;
 public class ListadoPeliculasDTO {
 
     private Integer id;
-
     private String titulo;
+    private Integer duracion;
     private String clasificacionEdad;
     private Boolean publicada;
-
+    private String portada;
     private Set<GeneroDTO> generos;
-
-
 }

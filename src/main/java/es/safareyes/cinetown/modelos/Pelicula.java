@@ -37,6 +37,12 @@ public class Pelicula {
     @Column(name = "publicada", nullable = false)
     private Boolean publicada;
 
+    @Column(name = "portada", length = 255)
+    private String portada;
+
+    @Column(name = "trailer", length = 255)
+    private String trailer;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "generos_peliculas",

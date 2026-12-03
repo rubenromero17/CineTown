@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -25,8 +26,9 @@ public interface IPeliculaRepository extends JpaRepository<Pelicula, Integer>, J
     Page<Pelicula> findAll(Specification<Pelicula> spec, Pageable pageable);
 
     @EntityGraph(attributePaths = {"generos"})
+    List<Pelicula> findAllByOrderByTituloAsc();
+
+    @EntityGraph(attributePaths = {"generos"})
     @Query("SELECT p FROM Pelicula p WHERE p.id = :id")
     Optional<Pelicula> findWithGenerosByIdPelicula(@Param("id") Integer idPelicula);
-
-
 }

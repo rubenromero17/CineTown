@@ -3,6 +3,7 @@ package es.safareyes.cinetown.mapper;
 import es.safareyes.cinetown.dto.DetallePeliculaDTO;
 import es.safareyes.cinetown.dto.GeneroDTO;
 import es.safareyes.cinetown.dto.ListadoPeliculasDTO;
+import es.safareyes.cinetown.dto.PeliculaCarteleraDTO;
 import es.safareyes.cinetown.modelos.Genero;
 import es.safareyes.cinetown.modelos.Pelicula;
 import org.mapstruct.Mapper;
@@ -16,6 +17,8 @@ public interface PeliculaMapper {
 
     @Mapping(target = "generos", source = "generos")
     ListadoPeliculasDTO toListadoDto(Pelicula pelicula);
+
+    PeliculaCarteleraDTO toCarteleraDto(Pelicula pelicula);
 
     DetallePeliculaDTO toDetalleDto(Pelicula pelicula);
 
