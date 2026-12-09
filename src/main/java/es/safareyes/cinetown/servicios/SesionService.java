@@ -51,6 +51,24 @@ public class SesionService {
             sesiones = sesionRepository.findAllByOrderByDiaAscHoraSesionAsc();
         }
 
+        if (dia == null) {
+            LocalDate hoy = LocalDate.now();
+            LocalTime ahora = LocalTime.now();
+
+            sesiones = sesiones.stream()
+                    .filter(s -> {
+                        LocalDate fechaSesion = LocalDate.parse(s.getDia());
+                        if (fechaSesion.isBefore(hoy)) {
+                            return false;
+                        }
+                        if (fechaSesion.isEqual(hoy) && s.getHoraSesion() != null && s.getHoraSesion().isBefore(ahora)) {
+                            return false;
+                        }
+                        return true;
+                    })
+                    .toList();
+        }
+
         if (Boolean.TRUE.equals(soloDisponibles)) {
             sesiones = sesiones.stream()
                     .filter(s -> s.getAsientosDisponibles() != null && s.getAsientosDisponibles() > 0)
@@ -87,6 +105,10 @@ public class SesionService {
         LocalDate fecha = LocalDate.parse(sesion.getDia());
         dto.setPrecioAplicado(calcularPrecioAplicado(sesion.getPrecioBase(), fecha, sesion.getHoraSesion()));
         dto.setTarifaAplicada(obtenerDescripcionTarifa(fecha, sesion.getHoraSesion()));
+        dto.setAsientosLibres(sesion.getAsientosDisponibles());
+        if (sesion.getSala() != null) {
+            dto.setCapacidadSala(sesion.getSala().getCapacidad());
+        }
         return dto;
     }
 

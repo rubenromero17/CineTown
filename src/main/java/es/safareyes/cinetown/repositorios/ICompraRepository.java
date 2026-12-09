@@ -10,10 +10,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface ICompraRepository extends JpaRepository<Compra, Integer> {
+
+    interface CompraResumenClienteProjection {
+        Integer getIdCliente();
+        String getEmailCliente();
+        Integer getCantidad();
+    }
 
     boolean existsByCodigo(String codigo);
 
@@ -43,4 +50,26 @@ public interface ICompraRepository extends JpaRepository<Compra, Integer> {
             "WHERE p.id = :idPelicula AND c.estado = 'comprada' " +
             "GROUP BY p.id, p.titulo")
     Optional<RecaudacionDTO> obtenerRecaudacionPelicula(@Param("idPelicula") Integer idPelicula);
+
+    @Query("SELECT COALESCE(SUM(c.cantidad), 0) FROM Compra c WHERE c.estado = 'comprada'")
+    Long obtenerTotalEntradasVendidas();
+
+    @Query("SELECT COALESCE(SUM(c.total), 0.0) FROM Compra c WHERE c.estado = 'comprada'")
+    Double obtenerRecaudacionTotalAcumulada();
+
+    @Query("SELECT COUNT(c) FROM Compra c WHERE c.estado = 'comprada'")
+    Long contarComprasActivas();
+
+    @Query("SELECT COUNT(c) FROM Compra c WHERE c.estado = 'cancelada'")
+    Long contarComprasCanceladas();
+
+    @Query("""
+        SELECT u.id AS idCliente,
+               LOWER(c.email) AS emailCliente,
+               c.cantidad AS cantidad
+        FROM Compra c
+        LEFT JOIN c.usuario u
+        WHERE LOWER(c.estado) = 'comprada'
+    """)
+    List<CompraResumenClienteProjection> obtenerResumenComprasClientes();
 }

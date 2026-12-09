@@ -1,6 +1,5 @@
 package es.safareyes.cinetown.repositorios;
 
-import es.safareyes.cinetown.dto.OcupacionSesionDTO;
 import es.safareyes.cinetown.modelos.Sesion;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,14 +7,26 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Repository
 public interface ISesionRepository extends JpaRepository<Sesion, Integer> {
+
+    interface OcupacionSesionProjection {
+        Integer getIdSesion();
+        String getTituloPelicula();
+        Integer getNumeroSala();
+        String getDia();
+        String getHoraSesion();
+        Integer getCapacidad();
+        Integer getAsientosDisponibles();
+        Integer getEntradasVendidas();
+        Double getRecaudacionSesion();
+        Double getPorcentajeOcupacion();
+    }
+
     @Override
     @EntityGraph(attributePaths = {"pelicula", "sala"})
     Optional<Sesion> findById(Integer id);
@@ -31,6 +42,7 @@ public interface ISesionRepository extends JpaRepository<Sesion, Integer> {
 
     @EntityGraph(attributePaths = {"pelicula", "sala"})
     List<Sesion> findByPelicula_IdOrderByDiaAscHoraSesionAsc(Integer id);
+
     @Query("""
         SELECT COUNT(s) > 0
         FROM Sesion s
@@ -45,19 +57,28 @@ public interface ISesionRepository extends JpaRepository<Sesion, Integer> {
             @Param("horaSesion") LocalTime horaSesion,
             @Param("finSesion") LocalTime finSesion
     );
+
     @Query(value = """
-        select 
-            s.id_sesion as idSesion,
-            p.titulo as tituloPelicula,
-            sa.numero_sala as numeroSala,
-            sa.capacidad as capacidad,
-            s.asientos_disponibles as asientosDisponibles,
-            round(((sa.capacidad - s.asientos_disponibles)::numeric / sa.capacidad::numeric) * 100, 2) as porcentajeOcupacion 
-        from sesion s 
-        JOIN pelicula p ON s.id_pelicula = p.id_pelicula 
-        JOIN salas sa ON s.id_salas = sa.id_salas 
-        WHERE s.dia = :dia 
-        ORDER BY porcentajeOcupacion DESC
+        SELECT
+            s.id_sesion AS idSesion,
+            p.titulo AS tituloPelicula,
+            sa.numero_sala AS numeroSala,
+            s.dia AS dia,
+            TO_CHAR(s.hora_sesion, 'HH24:MI') AS horaSesion,
+            sa.capacidad AS capacidad,
+            s.asientos_disponibles AS asientosDisponibles,
+            (sa.capacidad - s.asientos_disponibles) AS entradasVendidas,
+            COALESCE((
+                SELECT SUM(c.total)
+                FROM compra c
+                WHERE c.id_sesion = s.id_sesion AND c.estado = 'comprada'
+            ), 0) AS recaudacionSesion,
+            ROUND(((sa.capacidad - s.asientos_disponibles)::numeric / NULLIF(sa.capacidad, 0)::numeric) * 100, 2) AS porcentajeOcupacion
+        FROM sesion s
+        JOIN pelicula p ON s.id_pelicula = p.id_pelicula
+        JOIN salas sa ON s.id_salas = sa.id_salas
+        WHERE (:dia IS NULL OR s.dia = :dia)
+        ORDER BY s.dia ASC, s.hora_sesion ASC, porcentajeOcupacion DESC
         """, nativeQuery = true)
-    List<Map<String, Object>> obtenerOcupacionPorFecha(@Param("dia") String dia);
+    List<OcupacionSesionProjection> obtenerOcupacionSesiones(@Param("dia") String dia);
 }

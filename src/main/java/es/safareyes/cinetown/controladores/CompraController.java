@@ -27,19 +27,19 @@ public class CompraController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<CompraDTO>> listar(
+    public Page<CompraDTO> listar(
             @RequestParam(required = false) String email,
             @PageableDefault(size = 10, sort = "fechaCompra", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(compraService.listarPaginado(email, pageable));
+        return compraService.listarPaginado(email, pageable);
     }
 
     @GetMapping("/{codigo}")
-    public ResponseEntity<CompraDTO> obtenerPorCodigo(@PathVariable String codigo) {
-        return ResponseEntity.ok(compraService.obtenerPorCodigo(codigo));
+    public CompraDTO obtenerPorCodigo(@PathVariable String codigo) {
+        return compraService.obtenerPorCodigo(codigo);
     }
 
     @PatchMapping("/{codigo}/cancelar")
-    public ResponseEntity<CompraDTO> cancelar(@PathVariable String codigo) {
-        return ResponseEntity.ok(compraService.cancelar(codigo));
+    public CompraDTO cancelar(@PathVariable String codigo) {
+        return compraService.cancelar(codigo);
     }
 }

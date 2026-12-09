@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,6 +73,7 @@ public class PeliculaService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
     public DetallePeliculaDTO crear(DetallePeliculaDTO dto) {
         if (peliculaRepository.existsByTituloIgnoreCase(dto.getTitulo().trim())) {
             throw new ConflictoException("Ya existe una película con el título: " + dto.getTitulo());
@@ -100,6 +102,7 @@ public class PeliculaService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
     public DetallePeliculaDTO modificar(Integer id, DetallePeliculaDTO dto) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
@@ -136,6 +139,7 @@ public class PeliculaService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
     public DetallePeliculaDTO cambiarEstadoCartelera(Integer id, Boolean publicada) {
         Pelicula pelicula = peliculaRepository.findWithGenerosByIdPelicula(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));
@@ -147,6 +151,7 @@ public class PeliculaService {
         return peliculaMapper.toDetalleDto(actualizada);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     public RecaudacionDTO obtenerRecaudacion(Integer id) {
         Pelicula pelicula = peliculaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Película no encontrada con id: " + id));

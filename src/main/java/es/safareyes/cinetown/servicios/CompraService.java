@@ -12,9 +12,12 @@ import es.safareyes.cinetown.modelos.Usuario;
 import es.safareyes.cinetown.repositorios.ICompraRepository;
 import es.safareyes.cinetown.repositorios.ISesionRepository;
 import es.safareyes.cinetown.repositorios.IUsuarioRepository;
+import es.safareyes.cinetown.seguridad.UsuarioAutenticado;
+import es.safareyes.cinetown.seguridad.UsuarioDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -37,16 +41,30 @@ public class CompraService {
     private final ISesionRepository sesionRepository;
     private final IUsuarioRepository usuarioRepository;
     private final CompraMapper compraMapper;
+    private final UsuarioAutenticado usuarioAutenticado;
 
     public Page<CompraDTO> listarPaginado(String email, Pageable pageable) {
-        boolean tieneEmail = email != null && !email.isBlank();
-        Page<Compra> pagina = tieneEmail
-                ? compraRepository.findByEmailIgnoreCase(email.trim(), pageable)
-                : compraRepository.findAll(pageable);
+        UsuarioDetails quien = usuarioAutenticado.obligatorio();
+        Usuario usuarioActual = quien.usuario();
+
+        if (usuarioActual.getRol() == Usuario.Rol.TAQUILLA) {
+            throw new AccessDeniedException("El rol TAQUILLA no tiene permiso para consultar el listado de compras");
+        }
+
+        Page<Compra> pagina;
+        if (usuarioActual.getRol() == Usuario.Rol.CLIENTE) {
+            pagina = compraRepository.findByUsuario_IdOrEmailIgnoreCase(
+                    usuarioActual.getId(), usuarioActual.getEmail(), pageable);
+        } else {
+            boolean tieneEmail = email != null && !email.isBlank();
+            pagina = tieneEmail
+                    ? compraRepository.findByEmailIgnoreCase(email.trim(), pageable)
+                    : compraRepository.findAll(pageable);
+        }
 
         if (pagina.isEmpty()) {
-            String mensaje = tieneEmail
-                    ? "No se encontraron compras para el email: " + email.trim()
+            String mensaje = (usuarioActual.getRol() == Usuario.Rol.CLIENTE)
+                    ? "Todavía no tienes compras registradas"
                     : "No se encontraron compras registradas";
             throw new RecursoNoEncontradoException(mensaje);
         }
@@ -60,6 +78,20 @@ public class CompraService {
         }
         Compra compra = compraRepository.findByCodigoIgnoreCase(codigo.trim())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Compra no encontrada con código: " + codigo));
+
+        Optional<UsuarioDetails> actual = usuarioAutenticado.actual();
+        if (actual.isEmpty()) {
+            if (compra.getUsuario() != null) {
+                throw new AccessDeniedException("Debes iniciar sesión para consultar esta compra");
+            }
+        } else {
+            Usuario usuarioLogueado = actual.get().usuario();
+            if (usuarioLogueado.getRol() == Usuario.Rol.TAQUILLA) {
+                throw new AccessDeniedException("El rol TAQUILLA no tiene permiso para consultar detalles de compras");
+            }
+            comprobarPropietarioOAdmin(compra, usuarioLogueado);
+        }
+
         return mapearConPrecioUnitario(compra);
     }
 
@@ -82,22 +114,41 @@ public class CompraService {
             throw new ReglaNegocioException("No hay suficientes asientos disponibles. Libres: " + sesion.getAsientosDisponibles());
         }
 
-        Usuario usuario = null;
-        String emailCompra = (dto.getEmail() != null && !dto.getEmail().isBlank()) ? dto.getEmail().trim() : null;
+        Usuario usuarioCompra = null;
+        String emailDto = (dto.getEmail() != null && !dto.getEmail().isBlank())
+                ? dto.getEmail().trim().toLowerCase()
+                : null;
+        String emailCompra;
 
-        if (dto.getIdUsuario() != null) {
-            usuario = usuarioRepository.findById(dto.getIdUsuario())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado con id: " + dto.getIdUsuario()));
-
-            if (Boolean.FALSE.equals(usuario.getActivo())) {
-                throw new ReglaNegocioException("El usuario está desactivado y no puede realizar compras");
+        Optional<UsuarioDetails> actual = usuarioAutenticado.actual();
+        if (actual.isEmpty()) {
+            if (emailDto == null) {
+                throw new ReglaNegocioException("El email es obligatorio para comprar entradas sin iniciar sesión");
             }
-
-            if (emailCompra == null) {
-                emailCompra = usuario.getEmail();
+            emailCompra = emailDto;
+        } else {
+            Usuario usuarioLogueado = actual.get().usuario();
+            if (usuarioLogueado.getRol() == Usuario.Rol.CLIENTE) {
+                usuarioCompra = usuarioRepository.findById(usuarioLogueado.getId())
+                        .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
+                emailCompra = usuarioCompra.getEmail();
+            } else {
+                if (emailDto == null) {
+                    throw new ReglaNegocioException("Debes indicar el correo electrónico del comprador");
+                }
+                Optional<Usuario> usuarioPorEmail = usuarioRepository.findByEmailIgnoreCase(emailDto);
+                if (usuarioPorEmail.isPresent()) {
+                    Usuario cliente = usuarioPorEmail.get();
+                    if (Boolean.FALSE.equals(cliente.getActivo())) {
+                        throw new ReglaNegocioException("La cuenta de este usuario está desactivada");
+                    }
+                    usuarioCompra = cliente;
+                    emailCompra = cliente.getEmail();
+                } else {
+                    usuarioCompra = null;
+                    emailCompra = emailDto;
+                }
             }
-        } else if (emailCompra == null) {
-            throw new ReglaNegocioException("El email es obligatorio cuando se realiza la compra sin usuario registrado");
         }
 
         double precioUnitario = calcularPrecioAplicado(sesion.getPrecioBase(), fechaSesion, sesion.getHoraSesion());
@@ -107,7 +158,7 @@ public class CompraService {
         sesionRepository.save(sesion);
 
         Compra compra = Compra.builder()
-                .usuario(usuario)
+                .usuario(usuarioCompra)
                 .sesion(sesion)
                 .codigo(generarCodigoUnico())
                 .cantidad(dto.getCantidad())
@@ -132,6 +183,11 @@ public class CompraService {
 
         Compra compra = compraRepository.findByCodigoIgnoreCase(codigo.trim())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Compra no encontrada con código: " + codigo));
+
+        Usuario usuarioActual = usuarioAutenticado.obligatorio().usuario();
+        if (usuarioActual.getRol() == Usuario.Rol.CLIENTE) {
+            comprobarPropietarioOAdmin(compra, usuarioActual);
+        }
 
         if (!"comprada".equalsIgnoreCase(compra.getEstado())) {
             throw new ConflictoException("La compra con código " + compra.getCodigo() + " ya se encuentra cancelada");
@@ -158,6 +214,21 @@ public class CompraService {
         Compra cancelada = compraRepository.save(compra);
 
         return mapearConPrecioUnitario(cancelada);
+    }
+
+    private void comprobarPropietarioOAdmin(Compra compra, Usuario usuarioActual) {
+        if (usuarioActual.getRol() == Usuario.Rol.ADMIN) {
+            return;
+        }
+        boolean coincideId = compra.getUsuario() != null
+                && compra.getUsuario().getId() != null
+                && compra.getUsuario().getId().equals(usuarioActual.getId());
+        boolean coincideEmail = compra.getEmail() != null
+                && compra.getEmail().equalsIgnoreCase(usuarioActual.getEmail());
+
+        if (!coincideId && !coincideEmail) {
+            throw new AccessDeniedException("No tienes permiso para acceder o modificar una compra de otro usuario");
+        }
     }
 
     private CompraDTO mapearConPrecioUnitario(Compra compra) {

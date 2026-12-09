@@ -6,12 +6,12 @@ import lombok.*;
 @Getter
 @Setter
 @AllArgsConstructor
-@EqualsAndHashCode
-@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@ToString(exclude = "contrasenia")
 @NoArgsConstructor
 @Entity
 @Builder
-@Table(name="usuario")
+@Table(name = "usuario")
 public class Usuario {
     public enum Rol {
         ADMIN,
@@ -22,6 +22,7 @@ public class Usuario {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_usuario")
+    @EqualsAndHashCode.Include
     private Integer id;
 
     @Column(name = "nombre", length = 100, nullable = false)
@@ -34,7 +35,7 @@ public class Usuario {
     @Column(name = "rol", nullable = false)
     private Rol rol;
 
-    @Column(name = "email", length = 100, nullable = false)
+    @Column(name = "email", length = 100, nullable = false, unique = true)
     private String email;
 
     @Column(name = "activo", nullable = false)
