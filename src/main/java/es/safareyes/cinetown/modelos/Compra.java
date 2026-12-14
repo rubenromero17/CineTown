@@ -44,4 +44,17 @@ public class Compra {
 
     @Column(name = "fecha_compra", nullable = false)
     private LocalDateTime fechaCompra;
+
+    @Builder.Default
+    @Column(name = "canjeado_parking", nullable = false)
+    private Boolean canjeadoParking = false;
+
+    @Column(name = "canjeado_en")
+    private LocalDateTime canjeadoEn;
+
+    @Column(name = "matricula_canje", length = 10)
+    private String matriculaCanje;
+
+    @Column(name = "codigo_cupon", length = 30)
+    private String codigoCupon;
 }

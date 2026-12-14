@@ -34,4 +34,5 @@ public class CompraDTO {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime fechaCompra;
+    private String codigoCupon;
 }
